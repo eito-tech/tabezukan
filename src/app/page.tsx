@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 type ItemType = "dish" | "ingredient" | "drink";
+type SortType = "recent" | "rating" | "count" | "name";
 
 type FoodItem = {
   id: string;
@@ -206,6 +207,14 @@ export default function Home() {
   const [memo, setMemo] = useState("");
   const [error, setError] = useState("");
 
+  const [keyword, setKeyword] = useState("");
+  const [filterType, setFilterType] = useState<ItemType | "all">("all");
+  const [filterCategory, setFilterCategory] = useState("all");
+  const [minRating, setMinRating] = useState(0);
+  const [favoriteOnly, setFavoriteOnly] = useState(false);
+  const [filterTags, setFilterTags] = useState<string[]>([]);
+  const [sortBy, setSortBy] = useState<SortType>("recent");
+
   useEffect(() => {
     try {
       const saved = localStorage.getItem("tabezukan-foods");
@@ -284,6 +293,23 @@ export default function Home() {
     );
   }
 
+  function toggleFilterTag(tag: string) {
+    setFilterTags((current) =>
+      current.includes(tag)
+        ? current.filter((item) => item !== tag)
+        : [...current, tag]
+    );
+  }
+
+  function clearFilters() {
+    setKeyword("");
+    setFilterType("all");
+    setFilterCategory("all");
+    setMinRating(0);
+    setFavoriteOnly(false);
+    setFilterTags([]);
+  }
+
   function handleAdd(event: FormEvent) {
     event.preventDefault();
 
@@ -334,11 +360,59 @@ export default function Home() {
     setError("");
   }
 
-  const sortedFoods = [...foods].sort((a, b) => b.count - a.count);
   const totalCount = foods.reduce((sum, food) => sum + food.count, 0);
   const allTags = Array.from(
     new Set([...customTags, ...foods.flatMap((food) => food.tags)])
   );
+  const filterCategories =
+    filterType === "all"
+      ? Array.from(new Set(Object.values(categories).flat()))
+      : categories[filterType];
+
+  const filteredFoods = foods
+    .filter((food) => {
+      const normalizedKeyword = keyword.trim().toLowerCase();
+      const searchableText = [
+        food.name,
+        food.memo,
+        food.category,
+        typeLabels[food.type],
+        ...food.tags,
+      ]
+        .join(" ")
+        .toLowerCase();
+
+      if (
+        normalizedKeyword &&
+        !searchableText.includes(normalizedKeyword)
+      ) {
+        return false;
+      }
+      if (filterType !== "all" && food.type !== filterType) return false;
+      if (
+        filterCategory !== "all" &&
+        food.category !== filterCategory
+      ) {
+        return false;
+      }
+      if (minRating > 0 && (food.rating ?? 0) < minRating) return false;
+      if (favoriteOnly && !food.favorite) return false;
+      if (!filterTags.every((tag) => food.tags.includes(tag))) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === "rating") {
+        return (b.rating ?? 0) - (a.rating ?? 0);
+      }
+      if (sortBy === "count") return b.count - a.count;
+      if (sortBy === "name") return a.name.localeCompare(b.name, "ja");
+
+      const aDate = new Date(a.lastEatenAt ?? a.createdAt).getTime();
+      const bDate = new Date(b.lastEatenAt ?? b.createdAt).getTime();
+      return bDate - aDate;
+    });
 
   return (
     <main className="min-h-screen bg-amber-50 p-6 text-gray-900">
@@ -519,67 +593,179 @@ export default function Home() {
         </button>
       </form>
 
-      <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {sortedFoods.map((food) => (
-          <article
-            key={food.id}
-            className="rounded-2xl bg-white p-5 shadow-sm"
+      <section className="mt-8 rounded-2xl bg-white p-5 shadow-sm">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-bold">思い出す・絞り込む</h2>
+          <button
+            onClick={clearFilters}
+            className="text-sm font-bold text-orange-600"
           >
-            <div className="flex items-start justify-between">
-              <div className="text-4xl">{food.emoji}</div>
+            条件をクリア
+          </button>
+        </div>
+
+        <input
+          value={keyword}
+          onChange={(event) => setKeyword(event.target.value)}
+          placeholder="キーワード（名前・メモ・タグなど）"
+          className="mt-4 w-full rounded-lg border border-gray-300 px-3 py-3"
+        />
+
+        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <select
+            value={filterType}
+            onChange={(event) => {
+              setFilterType(event.target.value as ItemType | "all");
+              setFilterCategory("all");
+            }}
+            className="rounded-lg border border-gray-300 px-3 py-2"
+          >
+            <option value="all">種類：すべて</option>
+            {(Object.keys(typeLabels) as ItemType[]).map((itemType) => (
+              <option key={itemType} value={itemType}>
+                {typeLabels[itemType]}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={filterCategory}
+            onChange={(event) => setFilterCategory(event.target.value)}
+            className="rounded-lg border border-gray-300 px-3 py-2"
+          >
+            <option value="all">カテゴリ：すべて</option>
+            {filterCategories.map((itemCategory) => (
+              <option key={itemCategory} value={itemCategory}>
+                {itemCategory}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={minRating}
+            onChange={(event) => setMinRating(Number(event.target.value))}
+            className="rounded-lg border border-gray-300 px-3 py-2"
+          >
+            <option value={0}>星：すべて</option>
+            <option value={3}>星3以上</option>
+            <option value={4}>星4以上</option>
+            <option value={5}>星5だけ</option>
+          </select>
+
+          <select
+            value={sortBy}
+            onChange={(event) => setSortBy(event.target.value as SortType)}
+            className="rounded-lg border border-gray-300 px-3 py-2"
+          >
+            <option value="recent">最近食べた順</option>
+            <option value="rating">星が高い順</option>
+            <option value="count">回数が多い順</option>
+            <option value="name">名前順</option>
+          </select>
+        </div>
+
+        <label className="mt-4 flex items-center gap-2 text-sm font-bold">
+          <input
+            type="checkbox"
+            checked={favoriteOnly}
+            onChange={(event) => setFavoriteOnly(event.target.checked)}
+          />
+          お気に入りだけ
+        </label>
+
+        {allTags.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {allTags.map((tag) => (
               <button
-                onClick={() => toggleFavorite(food.id)}
+                key={tag}
+                onClick={() => toggleFilterTag(tag)}
                 className={
-                  food.favorite
-                    ? "text-2xl text-red-500"
-                    : "text-2xl text-gray-300"
+                  filterTags.includes(tag)
+                    ? "rounded-full bg-orange-500 px-3 py-1 text-xs font-bold text-white"
+                    : "rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-600"
                 }
-                aria-label="お気に入り切り替え"
               >
-                ♥
+                #{tag}
               </button>
-            </div>
+            ))}
+          </div>
+        )}
 
-            <h2 className="mt-3 text-xl font-bold">{food.name}</h2>
-            <p className="mt-1 text-sm text-gray-500">
-              {typeLabels[food.type]}・{food.category}
-            </p>
-            <p className="mt-1 text-amber-500">
-              {food.rating
-                ? "★".repeat(food.rating) + "☆".repeat(5 - food.rating)
-                : "未評価"}
-            </p>
-            <p className="mt-1 text-gray-600">人生で {food.count} 回</p>
-            <p className="mt-1 text-sm text-gray-500">
-              最後に食べた日：{formatDate(food.lastEatenAt)}
-            </p>
-
-            {food.tags.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {food.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800"
-                  >
-                    #{tag}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {food.memo && (
-              <p className="mt-3 text-sm text-gray-700">{food.memo}</p>
-            )}
-
-            <button
-              onClick={() => handleEat(food.id)}
-              className="mt-4 w-full rounded-full bg-orange-500 py-2 font-bold text-white hover:bg-orange-600"
-            >
-              食べた！ +1
-            </button>
-          </article>
-        ))}
+        <p className="mt-4 text-sm font-bold text-gray-600">
+          {filteredFoods.length} 件見つかりました
+        </p>
       </section>
+
+      {filteredFoods.length === 0 ? (
+        <p className="mt-8 rounded-2xl bg-white p-8 text-center text-gray-500 shadow-sm">
+          条件に合うものがありません。条件を少し減らしてみてね。
+        </p>
+      ) : (
+        <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredFoods.map((food) => (
+            <article
+              key={food.id}
+              className="rounded-2xl bg-white p-5 shadow-sm"
+            >
+              <div className="flex items-start justify-between">
+                <div className="text-4xl">{food.emoji}</div>
+                <button
+                  onClick={() => toggleFavorite(food.id)}
+                  className={
+                    food.favorite
+                      ? "text-2xl text-red-500"
+                      : "text-2xl text-gray-300"
+                  }
+                  aria-label="お気に入り切り替え"
+                >
+                  ♥
+                </button>
+              </div>
+
+              <h2 className="mt-3 text-xl font-bold">{food.name}</h2>
+              <p className="mt-1 text-sm text-gray-500">
+                {typeLabels[food.type]}・{food.category}
+              </p>
+              <p className="mt-1 text-amber-500">
+                {food.rating
+                  ? "★".repeat(food.rating) +
+                    "☆".repeat(5 - food.rating)
+                  : "未評価"}
+              </p>
+              <p className="mt-1 text-gray-600">
+                人生で {food.count} 回
+              </p>
+              <p className="mt-1 text-sm text-gray-500">
+                最後に食べた日：{formatDate(food.lastEatenAt)}
+              </p>
+
+              {food.tags.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {food.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800"
+                    >
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {food.memo && (
+                <p className="mt-3 text-sm text-gray-700">{food.memo}</p>
+              )}
+
+              <button
+                onClick={() => handleEat(food.id)}
+                className="mt-4 w-full rounded-full bg-orange-500 py-2 font-bold text-white hover:bg-orange-600"
+              >
+                食べた！ +1
+              </button>
+            </article>
+          ))}
+        </section>
+      )}
     </main>
   );
 }
