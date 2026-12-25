@@ -48,7 +48,15 @@ const categories: Record<ItemType, string[]> = {
     "調味料",
     "その他",
   ],
-  drink: ["お茶", "コーヒー", "ジュース", "炭酸", "乳飲料", "アルコール", "その他"],
+  drink: [
+    "お茶",
+    "コーヒー",
+    "ジュース",
+    "炭酸",
+    "乳飲料",
+    "アルコール",
+    "その他",
+  ],
 };
 
 const initialFoods: FoodItem[] = [
@@ -127,7 +135,9 @@ function normalizeFoods(value: unknown): FoodItem[] {
             ? item.category
             : categories[type][0],
         tags: Array.isArray(item.tags)
-          ? item.tags.filter((tag): tag is string => typeof tag === "string")
+          ? item.tags.filter(
+              (tag): tag is string => typeof tag === "string"
+            )
           : [],
         rating,
         favorite: item.favorite === true,
@@ -188,7 +198,9 @@ export default function Home() {
   const [initialCount, setInitialCount] = useState("0");
   const [type, setType] = useState<ItemType>("dish");
   const [category, setCategory] = useState(categories.dish[0]);
-  const [tagsText, setTagsText] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [tagInput, setTagInput] = useState("");
+  const [customTags, setCustomTags] = useState<string[]>([]);
   const [rating, setRating] = useState<number | null>(null);
   const [favorite, setFavorite] = useState(false);
   const [memo, setMemo] = useState("");
@@ -200,6 +212,18 @@ export default function Home() {
       if (saved) {
         setFoods(normalizeFoods(JSON.parse(saved)));
       }
+
+      const savedTags = localStorage.getItem("tabezukan-tags");
+      if (savedTags) {
+        const parsedTags = JSON.parse(savedTags);
+        if (Array.isArray(parsedTags)) {
+          setCustomTags(
+            parsedTags.filter(
+              (tag): tag is string => typeof tag === "string"
+            )
+          );
+        }
+      }
     } catch {
       // 保存データが壊れていたら初期値のままにする
     }
@@ -209,7 +233,8 @@ export default function Home() {
   useEffect(() => {
     if (!isLoaded) return;
     localStorage.setItem("tabezukan-foods", JSON.stringify(foods));
-  }, [foods, isLoaded]);
+    localStorage.setItem("tabezukan-tags", JSON.stringify(customTags));
+  }, [foods, customTags, isLoaded]);
 
   function handleEat(id: string) {
     setFoods((currentFoods) =>
@@ -238,19 +263,32 @@ export default function Home() {
     setCategory(categories[nextType][0]);
   }
 
+  function addTag(rawTag: string) {
+    const tag = rawTag.trim().replace(/^#/, "");
+    if (!tag) return;
+
+    setCustomTags((current) =>
+      current.includes(tag) ? current : [...current, tag]
+    );
+    setSelectedTags((current) =>
+      current.includes(tag) ? current : [...current, tag]
+    );
+    setTagInput("");
+  }
+
+  function toggleTag(tag: string) {
+    setSelectedTags((current) =>
+      current.includes(tag)
+        ? current.filter((item) => item !== tag)
+        : [...current, tag]
+    );
+  }
+
   function handleAdd(event: FormEvent) {
     event.preventDefault();
 
     const trimmedName = name.trim();
     const count = Number(initialCount);
-    const tags = Array.from(
-      new Set(
-        tagsText
-          .split(/[,、\s]+/)
-          .map((tag) => tag.trim())
-          .filter(Boolean)
-      )
-    );
 
     if (!trimmedName) {
       setError("名前を入れてね");
@@ -266,6 +304,7 @@ export default function Home() {
     }
 
     const now = new Date().toISOString();
+
     setFoods((currentFoods) => [
       ...currentFoods,
       {
@@ -275,7 +314,7 @@ export default function Home() {
         count,
         type,
         category,
-        tags,
+        tags: selectedTags,
         rating,
         favorite,
         memo: memo.trim(),
@@ -285,9 +324,10 @@ export default function Home() {
     ]);
 
     setName("");
-    setEmoji("🍽️");
+    setEmoji("");
     setInitialCount("0");
-    setTagsText("");
+    setSelectedTags([]);
+    setTagInput("");
     setRating(null);
     setFavorite(false);
     setMemo("");
@@ -296,6 +336,9 @@ export default function Home() {
 
   const sortedFoods = [...foods].sort((a, b) => b.count - a.count);
   const totalCount = foods.reduce((sum, food) => sum + food.count, 0);
+  const allTags = Array.from(
+    new Set([...customTags, ...foods.flatMap((food) => food.tags)])
+  );
 
   return (
     <main className="min-h-screen bg-amber-50 p-6 text-gray-900">
@@ -308,117 +351,173 @@ export default function Home() {
       </p>
 
       <form
-  onSubmit={handleAdd}
-  className="mt-8 rounded-2xl bg-white p-5 shadow-sm"
->
-  <h2 className="text-lg font-bold">図鑑に追加</h2>
-
-  <input
-    value={name}
-    onChange={(event) => setName(event.target.value)}
-    placeholder="名前（例：盛岡冷麺）"
-    className="mt-4 w-full rounded-lg border border-gray-300 px-3 py-3 text-lg"
-  />
-
-  <div className="mt-3 grid grid-cols-2 gap-3">
-    <select
-      value={type}
-      onChange={(event) =>
-        handleTypeChange(event.target.value as ItemType)
-      }
-      className="rounded-lg border border-gray-300 px-3 py-2"
-    >
-      {(Object.keys(typeLabels) as ItemType[]).map((itemType) => (
-        <option key={itemType} value={itemType}>
-          {typeLabels[itemType]}
-        </option>
-      ))}
-    </select>
-    <select
-      value={category}
-      onChange={(event) => setCategory(event.target.value)}
-      className="rounded-lg border border-gray-300 px-3 py-2"
-    >
-      {categories[type].map((itemCategory) => (
-        <option key={itemCategory} value={itemCategory}>
-          {itemCategory}
-        </option>
-      ))}
-    </select>
-  </div>
-
-  <div className="mt-4 flex items-center gap-1">
-    <span className="mr-1 text-sm font-bold">好み</span>
-    {[1, 2, 3, 4, 5].map((star) => (
-      <button
-        key={star}
-        type="button"
-        onClick={() => setRating(rating === star ? null : star)}
-        className={
-          rating !== null && star <= rating
-            ? "text-3xl text-amber-500"
-            : "text-3xl text-gray-300"
-        }
-        aria-label={`星${star}`}
+        onSubmit={handleAdd}
+        className="mt-8 rounded-2xl bg-white p-5 shadow-sm"
       >
-        ★
-      </button>
-    ))}
-  </div>
+        <h2 className="text-lg font-bold">図鑑に追加</h2>
 
-  <textarea
-    value={memo}
-    onChange={(event) => setMemo(event.target.value)}
-    placeholder="メモ（任意。味の印象、どこで食べたかなど）"
-    className="mt-4 w-full rounded-lg border border-gray-300 px-3 py-2"
-    rows={2}
-  />
-
-  <details className="mt-4">
-    <summary className="cursor-pointer text-sm font-bold text-gray-500">
-      詳しく記録する（任意）
-    </summary>
-    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-      <input
-        value={tagsText}
-        onChange={(event) => setTagsText(event.target.value)}
-        placeholder="タグ（例：岩手 名産 旅行先）"
-        className="rounded-lg border border-gray-300 px-3 py-2"
-      />
-      <input
-        value={emoji}
-        onChange={(event) => setEmoji(event.target.value)}
-        placeholder={`絵文字（空なら ${getDefaultEmoji(type, category)}）`}
-        className="rounded-lg border border-gray-300 px-3 py-2 text-center"
-      />
-      <input
-        value={initialCount}
-        onChange={(event) => setInitialCount(event.target.value)}
-        type="number"
-        min="0"
-        aria-label="今までの回数"
-        className="rounded-lg border border-gray-300 px-3 py-2"
-      />
-      <label className="flex items-center gap-2 text-sm font-bold">
         <input
-          type="checkbox"
-          checked={favorite}
-          onChange={(event) => setFavorite(event.target.checked)}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="名前（例：盛岡冷麺）"
+          className="mt-4 w-full rounded-lg border border-gray-300 px-3 py-3 text-lg"
         />
-        お気に入り
-      </label>
-    </div>
-  </details>
 
-  {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <select
+            value={type}
+            onChange={(event) =>
+              handleTypeChange(event.target.value as ItemType)
+            }
+            className="rounded-lg border border-gray-300 px-3 py-2"
+          >
+            {(Object.keys(typeLabels) as ItemType[]).map((itemType) => (
+              <option key={itemType} value={itemType}>
+                {typeLabels[itemType]}
+              </option>
+            ))}
+          </select>
 
-  <button
-    type="submit"
-    className="mt-4 w-full rounded-full bg-orange-500 px-5 py-3 font-bold text-white hover:bg-orange-600"
-  >
-    図鑑に追加
-  </button>
-</form>
+          <select
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+            className="rounded-lg border border-gray-300 px-3 py-2"
+          >
+            {categories[type].map((itemCategory) => (
+              <option key={itemCategory} value={itemCategory}>
+                {itemCategory}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="mt-4 flex items-center gap-1">
+          <span className="mr-1 text-sm font-bold">好み</span>
+          {[1, 2, 3, 4, 5].map((star) => (
+            <button
+              key={star}
+              type="button"
+              onClick={() => setRating(rating === star ? null : star)}
+              className={
+                rating !== null && star <= rating
+                  ? "text-3xl text-amber-500"
+                  : "text-3xl text-gray-300"
+              }
+              aria-label={`星${star}`}
+            >
+              ★
+            </button>
+          ))}
+        </div>
+
+        <textarea
+          value={memo}
+          onChange={(event) => setMemo(event.target.value)}
+          placeholder="メモ（任意。味の印象、どこで食べたかなど）"
+          className="mt-4 w-full rounded-lg border border-gray-300 px-3 py-2"
+          rows={2}
+        />
+
+        <div className="mt-4">
+          <p className="text-sm font-bold">タグ（任意）</p>
+
+          {selectedTags.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {selectedTags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  className="rounded-full bg-orange-500 px-3 py-1 text-xs font-bold text-white"
+                >
+                  #{tag} ×
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-2 flex gap-2">
+            <input
+              value={tagInput}
+              onChange={(event) => setTagInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addTag(tagInput);
+                }
+              }}
+              placeholder="新しいタグ（例：岩手、名産、また食べたい）"
+              className="flex-1 rounded-lg border border-gray-300 px-3 py-2"
+            />
+            <button
+              type="button"
+              onClick={() => addTag(tagInput)}
+              className="rounded-full bg-gray-900 px-4 py-2 text-sm font-bold text-white"
+            >
+              タグ追加
+            </button>
+          </div>
+
+          {allTags.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {allTags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  className={
+                    selectedTags.includes(tag)
+                      ? "rounded-full bg-orange-100 px-3 py-1 text-xs font-bold text-orange-800"
+                      : "rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-600"
+                  }
+                >
+                  #{tag}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <details className="mt-4">
+          <summary className="cursor-pointer text-sm font-bold text-gray-500">
+            詳しく記録する（任意）
+          </summary>
+
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <input
+              value={emoji}
+              onChange={(event) => setEmoji(event.target.value)}
+              placeholder={`絵文字（空なら ${getDefaultEmoji(type, category)}）`}
+              className="rounded-lg border border-gray-300 px-3 py-2 text-center"
+            />
+            <input
+              value={initialCount}
+              onChange={(event) => setInitialCount(event.target.value)}
+              type="number"
+              min="0"
+              aria-label="今までの回数"
+              className="rounded-lg border border-gray-300 px-3 py-2"
+            />
+            <label className="flex items-center gap-2 text-sm font-bold">
+              <input
+                type="checkbox"
+                checked={favorite}
+                onChange={(event) => setFavorite(event.target.checked)}
+              />
+              お気に入り
+            </label>
+          </div>
+        </details>
+
+        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+
+        <button
+          type="submit"
+          className="mt-4 w-full rounded-full bg-orange-500 px-5 py-3 font-bold text-white hover:bg-orange-600"
+        >
+          図鑑に追加
+        </button>
+      </form>
 
       <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {sortedFoods.map((food) => (
@@ -447,13 +546,10 @@ export default function Home() {
             </p>
             <p className="mt-1 text-amber-500">
               {food.rating
-                ? "★".repeat(food.rating) +
-                  "☆".repeat(5 - food.rating)
+                ? "★".repeat(food.rating) + "☆".repeat(5 - food.rating)
                 : "未評価"}
             </p>
-            <p className="mt-1 text-gray-600">
-              人生で {food.count} 回
-            </p>
+            <p className="mt-1 text-gray-600">人生で {food.count} 回</p>
             <p className="mt-1 text-sm text-gray-500">
               最後に食べた日：{formatDate(food.lastEatenAt)}
             </p>
