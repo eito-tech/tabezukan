@@ -78,7 +78,7 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-amber-50 p-6 text-gray-900">
-      <h1 className="text-4xl font-bold">たべずかん</h1>
+      <h1 className="text-4xl font-bold">たべ図鑑</h1>
       <p className="mt-2 text-gray-600">人生で何回食べたか、集めよう。</p>
       <p className="mt-1 font-bold">
         合計 {totalCount} 回・{foods.length} 種類
