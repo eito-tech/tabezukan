@@ -2,36 +2,171 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
-const initialFoods = [
-  { name: "ラーメン", emoji: "🍜", count: 128 },
-  { name: "カレー", emoji: "🍛", count: 96 },
-  { name: "寿司", emoji: "🍣", count: 54 },
+type ItemType = "dish" | "ingredient" | "drink";
+
+type FoodItem = {
+  id: string;
+  name: string;
+  emoji: string;
+  count: number;
+  type: ItemType;
+  category: string;
+  tags: string[];
+  rating: number | null;
+  favorite: boolean;
+  memo: string;
+  createdAt: string;
+  lastEatenAt: string | null;
+};
+
+const typeLabels: Record<ItemType, string> = {
+  dish: "料理",
+  ingredient: "食材",
+  drink: "飲み物",
+};
+
+const categories: Record<ItemType, string[]> = {
+  dish: [
+    "麺類",
+    "ご飯もの",
+    "パン・粉もの",
+    "肉料理",
+    "魚介料理",
+    "野菜料理",
+    "鍋・汁物",
+    "揚げ物",
+    "スイーツ",
+    "その他",
+  ],
+  ingredient: [
+    "野菜",
+    "果物",
+    "肉",
+    "魚介",
+    "きのこ",
+    "乳製品・卵",
+    "調味料",
+    "その他",
+  ],
+  drink: ["お茶", "コーヒー", "ジュース", "炭酸", "乳飲料", "アルコール", "その他"],
+};
+
+const initialFoods: FoodItem[] = [
+  {
+    id: "sample-ramen",
+    name: "ラーメン",
+    emoji: "🍜",
+    count: 128,
+    type: "dish",
+    category: "麺類",
+    tags: ["外食"],
+    rating: 5,
+    favorite: true,
+    memo: "",
+    createdAt: new Date().toISOString(),
+    lastEatenAt: null,
+  },
+  {
+    id: "sample-curry",
+    name: "カレー",
+    emoji: "🍛",
+    count: 96,
+    type: "dish",
+    category: "ご飯もの",
+    tags: ["辛い"],
+    rating: 4,
+    favorite: false,
+    memo: "",
+    createdAt: new Date().toISOString(),
+    lastEatenAt: null,
+  },
+  {
+    id: "sample-sushi",
+    name: "寿司",
+    emoji: "🍣",
+    count: 54,
+    type: "dish",
+    category: "魚介料理",
+    tags: ["和食"],
+    rating: 5,
+    favorite: false,
+    memo: "",
+    createdAt: new Date().toISOString(),
+    lastEatenAt: null,
+  },
 ];
 
+function normalizeFoods(value: unknown): FoodItem[] {
+  if (!Array.isArray(value)) return initialFoods;
+
+  return value
+    .filter(
+      (item): item is Record<string, unknown> =>
+        typeof item === "object" && item !== null
+    )
+    .map((item, index) => {
+      const type: ItemType =
+        item.type === "ingredient" || item.type === "drink"
+          ? item.type
+          : "dish";
+      const rating =
+        typeof item.rating === "number" &&
+        item.rating >= 1 &&
+        item.rating <= 5
+          ? item.rating
+          : null;
+
+      return {
+        id: typeof item.id === "string" ? item.id : `food-${index}`,
+        name: typeof item.name === "string" ? item.name : "名前なし",
+        emoji: typeof item.emoji === "string" ? item.emoji : "🍽️",
+        count: typeof item.count === "number" ? item.count : 0,
+        type,
+        category:
+          typeof item.category === "string"
+            ? item.category
+            : categories[type][0],
+        tags: Array.isArray(item.tags)
+          ? item.tags.filter((tag): tag is string => typeof tag === "string")
+          : [],
+        rating,
+        favorite: item.favorite === true,
+        memo: typeof item.memo === "string" ? item.memo : "",
+        createdAt:
+          typeof item.createdAt === "string"
+            ? item.createdAt
+            : new Date().toISOString(),
+        lastEatenAt:
+          typeof item.lastEatenAt === "string" ? item.lastEatenAt : null,
+      };
+    });
+}
+
+function formatDate(value: string | null) {
+  if (!value) return "まだ記録なし";
+  return new Date(value).toLocaleDateString("ja-JP");
+}
+
 export default function Home() {
-  const [foods, setFoods] = useState(initialFoods);
+  const [foods, setFoods] = useState<FoodItem[]>(initialFoods);
+  const [isLoaded, setIsLoaded] = useState(false);
+
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState("🍽️");
   const [initialCount, setInitialCount] = useState("0");
+  const [type, setType] = useState<ItemType>("dish");
+  const [category, setCategory] = useState(categories.dish[0]);
+  const [tagsText, setTagsText] = useState("");
+  const [rating, setRating] = useState<number | null>(null);
+  const [favorite, setFavorite] = useState(false);
+  const [memo, setMemo] = useState("");
   const [error, setError] = useState("");
-  const [isLoaded, setIsLoaded] = useState(false);
-
-  function handleEat(foodName: string) {
-    setFoods((currentFoods) =>
-      currentFoods.map((food) =>
-        food.name === foodName ? { ...food, count: food.count + 1 } : food,
-      ),
-    );
-  }
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem("tabezukan-foods");
       if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          setFoods(parsed);
-        }
+        setFoods(normalizeFoods(JSON.parse(saved)));
       }
     } catch {
       // 保存データが壊れていたら初期値のままにする
@@ -44,18 +179,53 @@ export default function Home() {
     localStorage.setItem("tabezukan-foods", JSON.stringify(foods));
   }, [foods, isLoaded]);
 
+  function handleEat(id: string) {
+    setFoods((currentFoods) =>
+      currentFoods.map((food) =>
+        food.id === id
+          ? {
+              ...food,
+              count: food.count + 1,
+              lastEatenAt: new Date().toISOString(),
+            }
+          : food
+      )
+    );
+  }
+
+  function toggleFavorite(id: string) {
+    setFoods((currentFoods) =>
+      currentFoods.map((food) =>
+        food.id === id ? { ...food, favorite: !food.favorite } : food
+      )
+    );
+  }
+
+  function handleTypeChange(nextType: ItemType) {
+    setType(nextType);
+    setCategory(categories[nextType][0]);
+  }
+
   function handleAdd(event: FormEvent) {
     event.preventDefault();
 
     const trimmedName = name.trim();
     const count = Number(initialCount);
+    const tags = Array.from(
+      new Set(
+        tagsText
+          .split(/[,、\s]+/)
+          .map((tag) => tag.trim())
+          .filter(Boolean)
+      )
+    );
 
     if (!trimmedName) {
-      setError("食べ物の名前を入れてね");
+      setError("名前を入れてね");
       return;
     }
     if (foods.some((food) => food.name === trimmedName)) {
-      setError("その食べ物はもう登録されてるよ");
+      setError("その名前はもう登録されてるよ");
       return;
     }
     if (!Number.isInteger(count) || count < 0) {
@@ -63,13 +233,32 @@ export default function Home() {
       return;
     }
 
+    const now = new Date().toISOString();
     setFoods((currentFoods) => [
       ...currentFoods,
-      { name: trimmedName, emoji: emoji || "🍽️", count },
+      {
+        id: crypto.randomUUID(),
+        name: trimmedName,
+        emoji: emoji || "🍽️",
+        count,
+        type,
+        category,
+        tags,
+        rating,
+        favorite,
+        memo: memo.trim(),
+        createdAt: now,
+        lastEatenAt: count > 0 ? now : null,
+      },
     ]);
+
     setName("");
     setEmoji("🍽️");
     setInitialCount("0");
+    setTagsText("");
+    setRating(null);
+    setFavorite(false);
+    setMemo("");
     setError("");
   }
 
@@ -79,7 +268,9 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-amber-50 p-6 text-gray-900">
       <h1 className="text-4xl font-bold">たべ図鑑</h1>
-      <p className="mt-2 text-gray-600">人生で何回食べたか、集めよう。</p>
+      <p className="mt-2 text-gray-600">
+        食べたものを集める、自分だけの図鑑。
+      </p>
       <p className="mt-1 font-bold">
         合計 {totalCount} 回・{foods.length} 種類
       </p>
@@ -88,12 +279,13 @@ export default function Home() {
         onSubmit={handleAdd}
         className="mt-8 rounded-2xl bg-white p-5 shadow-sm"
       >
-        <h2 className="text-lg font-bold">新しい食べ物を登録</h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_5rem_8rem_auto]">
+        <h2 className="text-lg font-bold">図鑑に追加</h2>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="名前（例：唐揚げ）"
+            placeholder="名前（例：盛岡冷麺）"
             className="rounded-lg border border-gray-300 px-3 py-2"
           />
           <input
@@ -101,6 +293,36 @@ export default function Home() {
             onChange={(event) => setEmoji(event.target.value)}
             aria-label="絵文字"
             className="rounded-lg border border-gray-300 px-3 py-2 text-center"
+          />
+          <select
+            value={type}
+            onChange={(event) =>
+              handleTypeChange(event.target.value as ItemType)
+            }
+            className="rounded-lg border border-gray-300 px-3 py-2"
+          >
+            {(Object.keys(typeLabels) as ItemType[]).map((itemType) => (
+              <option key={itemType} value={itemType}>
+                {typeLabels[itemType]}
+              </option>
+            ))}
+          </select>
+          <select
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+            className="rounded-lg border border-gray-300 px-3 py-2"
+          >
+            {categories[type].map((itemCategory) => (
+              <option key={itemCategory} value={itemCategory}>
+                {itemCategory}
+              </option>
+            ))}
+          </select>
+          <input
+            value={tagsText}
+            onChange={(event) => setTagsText(event.target.value)}
+            placeholder="タグ（例：岩手 名産 旅行先）"
+            className="rounded-lg border border-gray-300 px-3 py-2"
           />
           <input
             value={initialCount}
@@ -110,27 +332,115 @@ export default function Home() {
             aria-label="今までの回数"
             className="rounded-lg border border-gray-300 px-3 py-2"
           />
-          <button
-            type="submit"
-            className="rounded-full bg-orange-500 px-5 py-2 font-bold text-white hover:bg-orange-600"
-          >
-            図鑑に追加
-          </button>
         </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-1">
+            <span className="mr-1 text-sm font-bold">好み</span>
+            {[1, 2, 3, 4, 5].map((star) => (
+              <button
+                key={star}
+                type="button"
+                onClick={() =>
+                  setRating(rating === star ? null : star)
+                }
+                className={
+                  rating !== null && star <= rating
+                    ? "text-2xl text-amber-500"
+                    : "text-2xl text-gray-300"
+                }
+                aria-label={`星${star}`}
+              >
+                ★
+              </button>
+            ))}
+          </div>
+
+          <label className="flex items-center gap-2 text-sm font-bold">
+            <input
+              type="checkbox"
+              checked={favorite}
+              onChange={(event) => setFavorite(event.target.checked)}
+            />
+            お気に入り
+          </label>
+        </div>
+
+        <textarea
+          value={memo}
+          onChange={(event) => setMemo(event.target.value)}
+          placeholder="メモ（味の印象、どこで食べたかなど）"
+          className="mt-4 w-full rounded-lg border border-gray-300 px-3 py-2"
+          rows={3}
+        />
+
         {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+
+        <button
+          type="submit"
+          className="mt-4 rounded-full bg-orange-500 px-5 py-2 font-bold text-white hover:bg-orange-600"
+        >
+          図鑑に追加
+        </button>
       </form>
 
       <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {foods.map((food) => (
+        {sortedFoods.map((food) => (
           <article
-            key={food.name}
+            key={food.id}
             className="rounded-2xl bg-white p-5 shadow-sm"
           >
-            <div className="text-4xl">{food.emoji}</div>
+            <div className="flex items-start justify-between">
+              <div className="text-4xl">{food.emoji}</div>
+              <button
+                onClick={() => toggleFavorite(food.id)}
+                className={
+                  food.favorite
+                    ? "text-2xl text-red-500"
+                    : "text-2xl text-gray-300"
+                }
+                aria-label="お気に入り切り替え"
+              >
+                ♥
+              </button>
+            </div>
+
             <h2 className="mt-3 text-xl font-bold">{food.name}</h2>
-            <p className="mt-1 text-gray-600">人生で {food.count} 回</p>
+            <p className="mt-1 text-sm text-gray-500">
+              {typeLabels[food.type]}・{food.category}
+            </p>
+            <p className="mt-1 text-amber-500">
+              {food.rating
+                ? "★".repeat(food.rating) +
+                  "☆".repeat(5 - food.rating)
+                : "未評価"}
+            </p>
+            <p className="mt-1 text-gray-600">
+              人生で {food.count} 回
+            </p>
+            <p className="mt-1 text-sm text-gray-500">
+              最後に食べた日：{formatDate(food.lastEatenAt)}
+            </p>
+
+            {food.tags.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {food.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800"
+                  >
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {food.memo && (
+              <p className="mt-3 text-sm text-gray-700">{food.memo}</p>
+            )}
+
             <button
-              onClick={() => handleEat(food.name)}
+              onClick={() => handleEat(food.id)}
               className="mt-4 w-full rounded-full bg-orange-500 py-2 font-bold text-white hover:bg-orange-600"
             >
               食べた！ +1
@@ -140,11 +450,4 @@ export default function Home() {
       </section>
     </main>
   );
-}
-
-function getBadge(count: number) {
-  if (count >= 100) return "🏆 100回突破";
-  if (count >= 50) return "🥈 50回突破";
-  if (count >= 10) return "🥉 10回突破";
-  return null;
 }
