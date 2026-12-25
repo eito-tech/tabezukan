@@ -54,11 +54,17 @@ export default function Home() {
     setError("");
   }
 
+  const sortedFoods = [...foods].sort((a, b) => b.count - a.count);
+  const totalCount = foods.reduce((sum, food) => sum + food.count, 0);
+
   return (
     <main className="min-h-screen bg-amber-50 p-6 text-gray-900">
       <h1 className="text-4xl font-bold">たべずかん</h1>
       <p className="mt-2 text-gray-600">
         人生で何回食べたか、集めよう。
+      </p>
+      <p className="mt-1 font-bold">
+        合計 {totalCount} 回・{foods.length} 種類
       </p>
 
       <form
@@ -119,4 +125,11 @@ export default function Home() {
       </section>
     </main>
   );
+}
+
+function getBadge(count: number) {
+  if (count >= 100) return "🏆 100回突破";
+  if (count >= 50) return "🥈 50回突破";
+  if (count >= 10) return "🥉 10回突破";
+  return null;
 }
