@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 
 const initialFoods = [
   { name: "ラーメン", emoji: "🍜", count: 128 },
@@ -10,13 +10,48 @@ const initialFoods = [
 
 export default function Home() {
   const [foods, setFoods] = useState(initialFoods);
+  const [name, setName] = useState("");
+  const [emoji, setEmoji] = useState("🍽️");
+  const [initialCount, setInitialCount] = useState("0");
+  const [error, setError] = useState("");
 
-  function handleEat(name: string) {
+  function handleEat(foodName: string) {
     setFoods((currentFoods) =>
       currentFoods.map((food) =>
-        food.name === name ? { ...food, count: food.count + 1 } : food
+        food.name === foodName
+          ? { ...food, count: food.count + 1 }
+          : food
       )
     );
+  }
+
+  function handleAdd(event: FormEvent) {
+    event.preventDefault();
+
+    const trimmedName = name.trim();
+    const count = Number(initialCount);
+
+    if (!trimmedName) {
+      setError("食べ物の名前を入れてね");
+      return;
+    }
+    if (foods.some((food) => food.name === trimmedName)) {
+      setError("その食べ物はもう登録されてるよ");
+      return;
+    }
+    if (!Number.isInteger(count) || count < 0) {
+      setError("回数は0以上の整数で入れてね");
+      return;
+    }
+
+    setFoods((currentFoods) => [
+      ...currentFoods,
+      { name: trimmedName, emoji: emoji || "🍽️", count },
+    ]);
+    setName("");
+    setEmoji("🍽️");
+    setInitialCount("0");
+    setError("");
   }
 
   return (
@@ -25,6 +60,42 @@ export default function Home() {
       <p className="mt-2 text-gray-600">
         人生で何回食べたか、集めよう。
       </p>
+
+      <form
+        onSubmit={handleAdd}
+        className="mt-8 rounded-2xl bg-white p-5 shadow-sm"
+      >
+        <h2 className="text-lg font-bold">新しい食べ物を登録</h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_5rem_8rem_auto]">
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="名前（例：唐揚げ）"
+            className="rounded-lg border border-gray-300 px-3 py-2"
+          />
+          <input
+            value={emoji}
+            onChange={(event) => setEmoji(event.target.value)}
+            aria-label="絵文字"
+            className="rounded-lg border border-gray-300 px-3 py-2 text-center"
+          />
+          <input
+            value={initialCount}
+            onChange={(event) => setInitialCount(event.target.value)}
+            type="number"
+            min="0"
+            aria-label="今までの回数"
+            className="rounded-lg border border-gray-300 px-3 py-2"
+          />
+          <button
+            type="submit"
+            className="rounded-full bg-orange-500 px-5 py-2 font-bold text-white hover:bg-orange-600"
+          >
+            図鑑に追加
+          </button>
+        </div>
+        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+      </form>
 
       <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {foods.map((food) => (
