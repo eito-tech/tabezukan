@@ -142,6 +142,38 @@ function normalizeFoods(value: unknown): FoodItem[] {
     });
 }
 
+function getDefaultEmoji(type: ItemType, category: string) {
+  const emojiByCategory: Record<string, string> = {
+    麺類: "🍜",
+    ご飯もの: "🍚",
+    "パン・粉もの": "🍞",
+    肉料理: "🍖",
+    魚介料理: "🐟",
+    野菜料理: "🥗",
+    "鍋・汁物": "🍲",
+    揚げ物: "🍤",
+    スイーツ: "🍰",
+    野菜: "🥦",
+    果物: "🍎",
+    肉: "🥩",
+    魚介: "🦐",
+    きのこ: "🍄",
+    "乳製品・卵": "🥚",
+    調味料: "🧂",
+    お茶: "🍵",
+    コーヒー: "☕",
+    ジュース: "🧃",
+    炭酸: "🥤",
+    乳飲料: "🥛",
+    アルコール: "🍺",
+  };
+
+  return (
+    emojiByCategory[category] ??
+    (type === "drink" ? "🥤" : type === "ingredient" ? "🥕" : "🍽️")
+  );
+}
+
 function formatDate(value: string | null) {
   if (!value) return "まだ記録なし";
   return new Date(value).toLocaleDateString("ja-JP");
@@ -152,7 +184,7 @@ export default function Home() {
   const [isLoaded, setIsLoaded] = useState(false);
 
   const [name, setName] = useState("");
-  const [emoji, setEmoji] = useState("🍽️");
+  const [emoji, setEmoji] = useState("");
   const [initialCount, setInitialCount] = useState("0");
   const [type, setType] = useState<ItemType>("dish");
   const [category, setCategory] = useState(categories.dish[0]);
@@ -239,7 +271,7 @@ export default function Home() {
       {
         id: crypto.randomUUID(),
         name: trimmedName,
-        emoji: emoji || "🍽️",
+        emoji: emoji.trim() || getDefaultEmoji(type, category),
         count,
         type,
         category,
@@ -276,113 +308,117 @@ export default function Home() {
       </p>
 
       <form
-        onSubmit={handleAdd}
-        className="mt-8 rounded-2xl bg-white p-5 shadow-sm"
+  onSubmit={handleAdd}
+  className="mt-8 rounded-2xl bg-white p-5 shadow-sm"
+>
+  <h2 className="text-lg font-bold">図鑑に追加</h2>
+
+  <input
+    value={name}
+    onChange={(event) => setName(event.target.value)}
+    placeholder="名前（例：盛岡冷麺）"
+    className="mt-4 w-full rounded-lg border border-gray-300 px-3 py-3 text-lg"
+  />
+
+  <div className="mt-3 grid grid-cols-2 gap-3">
+    <select
+      value={type}
+      onChange={(event) =>
+        handleTypeChange(event.target.value as ItemType)
+      }
+      className="rounded-lg border border-gray-300 px-3 py-2"
+    >
+      {(Object.keys(typeLabels) as ItemType[]).map((itemType) => (
+        <option key={itemType} value={itemType}>
+          {typeLabels[itemType]}
+        </option>
+      ))}
+    </select>
+    <select
+      value={category}
+      onChange={(event) => setCategory(event.target.value)}
+      className="rounded-lg border border-gray-300 px-3 py-2"
+    >
+      {categories[type].map((itemCategory) => (
+        <option key={itemCategory} value={itemCategory}>
+          {itemCategory}
+        </option>
+      ))}
+    </select>
+  </div>
+
+  <div className="mt-4 flex items-center gap-1">
+    <span className="mr-1 text-sm font-bold">好み</span>
+    {[1, 2, 3, 4, 5].map((star) => (
+      <button
+        key={star}
+        type="button"
+        onClick={() => setRating(rating === star ? null : star)}
+        className={
+          rating !== null && star <= rating
+            ? "text-3xl text-amber-500"
+            : "text-3xl text-gray-300"
+        }
+        aria-label={`星${star}`}
       >
-        <h2 className="text-lg font-bold">図鑑に追加</h2>
+        ★
+      </button>
+    ))}
+  </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="名前（例：盛岡冷麺）"
-            className="rounded-lg border border-gray-300 px-3 py-2"
-          />
-          <input
-            value={emoji}
-            onChange={(event) => setEmoji(event.target.value)}
-            aria-label="絵文字"
-            className="rounded-lg border border-gray-300 px-3 py-2 text-center"
-          />
-          <select
-            value={type}
-            onChange={(event) =>
-              handleTypeChange(event.target.value as ItemType)
-            }
-            className="rounded-lg border border-gray-300 px-3 py-2"
-          >
-            {(Object.keys(typeLabels) as ItemType[]).map((itemType) => (
-              <option key={itemType} value={itemType}>
-                {typeLabels[itemType]}
-              </option>
-            ))}
-          </select>
-          <select
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-            className="rounded-lg border border-gray-300 px-3 py-2"
-          >
-            {categories[type].map((itemCategory) => (
-              <option key={itemCategory} value={itemCategory}>
-                {itemCategory}
-              </option>
-            ))}
-          </select>
-          <input
-            value={tagsText}
-            onChange={(event) => setTagsText(event.target.value)}
-            placeholder="タグ（例：岩手 名産 旅行先）"
-            className="rounded-lg border border-gray-300 px-3 py-2"
-          />
-          <input
-            value={initialCount}
-            onChange={(event) => setInitialCount(event.target.value)}
-            type="number"
-            min="0"
-            aria-label="今までの回数"
-            className="rounded-lg border border-gray-300 px-3 py-2"
-          />
-        </div>
+  <textarea
+    value={memo}
+    onChange={(event) => setMemo(event.target.value)}
+    placeholder="メモ（任意。味の印象、どこで食べたかなど）"
+    className="mt-4 w-full rounded-lg border border-gray-300 px-3 py-2"
+    rows={2}
+  />
 
-        <div className="mt-4 flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-1">
-            <span className="mr-1 text-sm font-bold">好み</span>
-            {[1, 2, 3, 4, 5].map((star) => (
-              <button
-                key={star}
-                type="button"
-                onClick={() =>
-                  setRating(rating === star ? null : star)
-                }
-                className={
-                  rating !== null && star <= rating
-                    ? "text-2xl text-amber-500"
-                    : "text-2xl text-gray-300"
-                }
-                aria-label={`星${star}`}
-              >
-                ★
-              </button>
-            ))}
-          </div>
-
-          <label className="flex items-center gap-2 text-sm font-bold">
-            <input
-              type="checkbox"
-              checked={favorite}
-              onChange={(event) => setFavorite(event.target.checked)}
-            />
-            お気に入り
-          </label>
-        </div>
-
-        <textarea
-          value={memo}
-          onChange={(event) => setMemo(event.target.value)}
-          placeholder="メモ（味の印象、どこで食べたかなど）"
-          className="mt-4 w-full rounded-lg border border-gray-300 px-3 py-2"
-          rows={3}
+  <details className="mt-4">
+    <summary className="cursor-pointer text-sm font-bold text-gray-500">
+      詳しく記録する（任意）
+    </summary>
+    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <input
+        value={tagsText}
+        onChange={(event) => setTagsText(event.target.value)}
+        placeholder="タグ（例：岩手 名産 旅行先）"
+        className="rounded-lg border border-gray-300 px-3 py-2"
+      />
+      <input
+        value={emoji}
+        onChange={(event) => setEmoji(event.target.value)}
+        placeholder={`絵文字（空なら ${getDefaultEmoji(type, category)}）`}
+        className="rounded-lg border border-gray-300 px-3 py-2 text-center"
+      />
+      <input
+        value={initialCount}
+        onChange={(event) => setInitialCount(event.target.value)}
+        type="number"
+        min="0"
+        aria-label="今までの回数"
+        className="rounded-lg border border-gray-300 px-3 py-2"
+      />
+      <label className="flex items-center gap-2 text-sm font-bold">
+        <input
+          type="checkbox"
+          checked={favorite}
+          onChange={(event) => setFavorite(event.target.checked)}
         />
+        お気に入り
+      </label>
+    </div>
+  </details>
 
-        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+  {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
 
-        <button
-          type="submit"
-          className="mt-4 rounded-full bg-orange-500 px-5 py-2 font-bold text-white hover:bg-orange-600"
-        >
-          図鑑に追加
-        </button>
-      </form>
+  <button
+    type="submit"
+    className="mt-4 w-full rounded-full bg-orange-500 px-5 py-3 font-bold text-white hover:bg-orange-600"
+  >
+    図鑑に追加
+  </button>
+</form>
 
       <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {sortedFoods.map((food) => (
