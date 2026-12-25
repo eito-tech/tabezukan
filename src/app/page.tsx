@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 const initialFoods = [
   { name: "ラーメン", emoji: "🍜", count: 128 },
@@ -14,16 +14,35 @@ export default function Home() {
   const [emoji, setEmoji] = useState("🍽️");
   const [initialCount, setInitialCount] = useState("0");
   const [error, setError] = useState("");
+  const [isLoaded, setIsLoaded] = useState(false);
 
   function handleEat(foodName: string) {
     setFoods((currentFoods) =>
       currentFoods.map((food) =>
-        food.name === foodName
-          ? { ...food, count: food.count + 1 }
-          : food
-      )
+        food.name === foodName ? { ...food, count: food.count + 1 } : food,
+      ),
     );
   }
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("tabezukan-foods");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setFoods(parsed);
+        }
+      }
+    } catch {
+      // 保存データが壊れていたら初期値のままにする
+    }
+    setIsLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+    localStorage.setItem("tabezukan-foods", JSON.stringify(foods));
+  }, [foods, isLoaded]);
 
   function handleAdd(event: FormEvent) {
     event.preventDefault();
@@ -60,9 +79,7 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-amber-50 p-6 text-gray-900">
       <h1 className="text-4xl font-bold">たべずかん</h1>
-      <p className="mt-2 text-gray-600">
-        人生で何回食べたか、集めよう。
-      </p>
+      <p className="mt-2 text-gray-600">人生で何回食べたか、集めよう。</p>
       <p className="mt-1 font-bold">
         合計 {totalCount} 回・{foods.length} 種類
       </p>
@@ -111,9 +128,7 @@ export default function Home() {
           >
             <div className="text-4xl">{food.emoji}</div>
             <h2 className="mt-3 text-xl font-bold">{food.name}</h2>
-            <p className="mt-1 text-gray-600">
-              人生で {food.count} 回
-            </p>
+            <p className="mt-1 text-gray-600">人生で {food.count} 回</p>
             <button
               onClick={() => handleEat(food.name)}
               className="mt-4 w-full rounded-full bg-orange-500 py-2 font-bold text-white hover:bg-orange-600"
